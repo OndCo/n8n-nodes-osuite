@@ -18,9 +18,13 @@ import {
 	type ReviewInput,
 } from './shared/client';
 
-type ActionResponse = IDataObject & {
-	_httpStatus?: number;
-};
+import {
+	evaluateAction,
+	failure,
+	matchingAction,
+	asObject,
+	validateResponse,
+} from './shared/decision';
 
 const actionKinds = [
 	{
@@ -51,53 +55,31 @@ const actionKinds = [
 ];
 
 async function requestOSuite(
-	executeFunctions: IExecuteFunctions,
 	credentials: OSuiteCredentials,
 	method: 'GET' | 'POST' | 'PATCH',
 	path: string,
 	body?: IDataObject,
-): Promise<ActionResponse> {
+): Promise<IDataObject> {
 	const requestOptions = buildHttpRequestOptions(credentials, method, path, body);
 	const timeout = Number(requestOptions.timeout ?? 60000);
 
+	const response = await fetch(requestOptions.url, {
+		method,
+		redirect: 'manual',
+		headers: requestOptions.headers as Record<string, string>,
+		body: method === 'GET' || body === undefined ? undefined : JSON.stringify(body),
+		signal: AbortSignal.timeout(timeout),
+	});
+	const text = await response.text();
+	let parsed: unknown;
 	try {
-		const response = await fetch(requestOptions.url, {
-			method,
-			headers: requestOptions.headers as Record<string, string>,
-			body: method === 'GET' || body === undefined ? undefined : JSON.stringify(body),
-			signal: AbortSignal.timeout(timeout),
-		});
-		const text = await response.text();
-		let parsed: unknown = {};
-
-		if (text) {
-			try {
-				parsed = JSON.parse(text) as unknown;
-			} catch {
-				throw new NodeOperationError(
-					executeFunctions.getNode(),
-					`OSuite returned a non-JSON response (${response.status}).`,
-				);
-			}
-		}
-
-		const data =
-			typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-				? (parsed as ActionResponse)
-				: ({ value: parsed } as ActionResponse);
-		data._httpStatus = response.status;
-		data._http_status = response.status;
-
-		return data;
-	} catch (error) {
-		const message =
-			error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)
-				? `OSuite request timed out after ${timeout}ms.`
-				: error instanceof Error
-					? error.message
-					: String(error);
-		throw new NodeOperationError(executeFunctions.getNode(), message);
+		parsed = text ? JSON.parse(text) : response.status === 204 ? {} : undefined;
+	} catch {
+		// Keep the HTTP status even when an error page is not JSON.
+		parsed = undefined;
 	}
+	const data = validateResponse(response.status, asObject(parsed));
+	return { ...data, _httpStatus: response.status, _http_status: response.status };
 }
 
 function getCredentialsObject(credentials: IDataObject): OSuiteCredentials {
@@ -209,7 +191,8 @@ export class Osuite implements INodeType {
 					minValue: 0,
 					maxValue: 100,
 				},
-				description: 'Initial n8n-side risk estimate from 0 to 100. OSuite recalculates its own score.',
+				description:
+					'Initial n8n-side risk estimate from 0 to 100. OSuite recalculates its own score.',
 				displayOptions: {
 					show: {
 						operation: ['reviewPlannedWork'],
@@ -261,7 +244,8 @@ export class Osuite implements INodeType {
 				name: 'toolInputJson',
 				type: 'json',
 				default: '{}',
-				description: 'Optional compact JSON summary of the next n8n step input. Do not include secrets.',
+				description:
+					'Optional compact JSON summary of the next n8n step input. Do not include secrets.',
 				displayOptions: {
 					show: {
 						operation: ['reviewPlannedWork'],
@@ -426,15 +410,16 @@ export class Osuite implements INodeType {
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 		const items = this.getInputData();
 		const returnData: INodeExecutionData[] = [];
-		const credentials = getCredentialsObject((await this.getCredentials('osuiteApi')) as IDataObject);
-		const baseUrl = normalizeBaseUrl(credentials.baseUrl);
 		const operation = this.getNodeParameter('operation', 0) as string;
 
 		for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
 			try {
+				const credentials = getCredentialsObject(
+					(await this.getCredentials('osuiteApi')) as IDataObject,
+				);
+				const baseUrl = normalizeBaseUrl(credentials.baseUrl);
 				if (operation === 'summarizeRuntimeExposure') {
 					const response = await requestOSuite(
-						this,
 						credentials,
 						'GET',
 						'/api/runtime-security/overview',
@@ -455,26 +440,12 @@ export class Osuite implements INodeType {
 					}
 
 					const response = await requestOSuite(
-						this,
 						credentials,
 						'GET',
 						`/api/actions/${encodeURIComponent(actionId)}`,
 					);
-					const action = (response.action ?? {}) as IDataObject;
-					const status = String(action.status ?? 'unknown');
-					const errorMessage = String(action.error_message ?? '').toLowerCase();
-
 					returnData.push({
-						json: {
-							action_id: actionId,
-							status,
-							approval_required: status === 'pending_approval',
-							approved: !['pending_approval', 'failed', 'blocked'].includes(status),
-							denied: status === 'failed' && errorMessage.includes('denied'),
-							decision: ((action.policy_snapshot ?? {}) as IDataObject).effective_decision,
-							replay_url: `${baseUrl}/replay/${encodeURIComponent(actionId)}`,
-							raw: response,
-						},
+						json: { ...evaluateAction(baseUrl, response, actionId), raw: response },
 						pairedItem: itemIndex,
 					});
 					continue;
@@ -496,7 +467,6 @@ export class Osuite implements INodeType {
 						timestamp_end: new Date().toISOString(),
 					};
 					const response = await requestOSuite(
-						this,
 						credentials,
 						'PATCH',
 						`/api/actions/${encodeURIComponent(actionId)}`,
@@ -506,8 +476,9 @@ export class Osuite implements INodeType {
 					returnData.push({
 						json: {
 							action_id: actionId,
+							ok: true,
 							outcome_recorded: true,
-							status: ((response.action ?? {}) as IDataObject).status ?? payload.status,
+							status: matchingAction(response, actionId).status ?? payload.status,
 							replay_url: `${baseUrl}/replay/${encodeURIComponent(actionId)}`,
 							raw: response,
 						},
@@ -541,7 +512,6 @@ export class Osuite implements INodeType {
 				};
 
 				await requestOSuite(
-					this,
 					credentials,
 					'POST',
 					'/api/runtime-sessions',
@@ -549,8 +519,8 @@ export class Osuite implements INodeType {
 				);
 
 				const payload = buildReviewPayload(reviewInput);
-				const response = await requestOSuite(this, credentials, 'POST', '/api/actions', payload);
-				const httpStatus = Number(response._http_status ?? response.statusCode ?? 200);
+				const response = await requestOSuite(credentials, 'POST', '/api/actions', payload);
+				const httpStatus = Number(response._http_status);
 
 				returnData.push({
 					json: {
@@ -567,17 +537,23 @@ export class Osuite implements INodeType {
 					pairedItem: itemIndex,
 				});
 			} catch (error) {
+				const result = failure(error);
 				if (this.continueOnFail()) {
 					returnData.push({
 						json: {
-							error: error instanceof Error ? error.message : String(error),
+							...result,
+							...(operation === 'recordFinalOutcome' && { outcome_recorded: false }),
 						},
 						pairedItem: itemIndex,
 					});
 					continue;
 				}
 
-				throw new NodeOperationError(this.getNode(), error as Error, { itemIndex });
+				throw new NodeOperationError(
+					this.getNode(),
+					error instanceof NodeOperationError ? error.message : String(result.error),
+					{ itemIndex },
+				);
 			}
 		}
 

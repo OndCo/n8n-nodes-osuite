@@ -1,5 +1,8 @@
 import type { IDataObject, IHttpRequestMethods, IHttpRequestOptions } from 'n8n-workflow';
 
+import { version } from '../../../package.json';
+import { evaluateAction, asObject, validateResponse } from './decision';
+
 export const DEFAULT_BASE_URL = 'https://studio.osuite.ai';
 const MAX_SUMMARY_CHARS = 3800;
 
@@ -88,7 +91,7 @@ export function buildRuntimeSessionPayload(input: ReviewInput): IDataObject {
 		runtime_family: 'workflow_automation',
 		adapter_mode: 'community_node',
 		client_name: 'n8n',
-		client_version: 'community-node-0.1.0',
+		client_version: `community-node-${version}`,
 		governance_posture: 'managed',
 		signature_mode: 'connector-declared',
 		install_channel: 'n8n_community_node',
@@ -130,9 +133,7 @@ export function buildReviewPayload(input: ReviewInput): IDataObject {
 		adapter_mode: 'community_node',
 		runtime_session_id: input.runtimeSessionId,
 		tool_use_id: input.toolUseId,
-		policy_binding_source: input.policyProfileId
-			? 'n8n_node_explicit'
-			: 'n8n_node_default',
+		policy_binding_source: input.policyProfileId ? 'n8n_node_explicit' : 'n8n_node_default',
 		governance_stage_receipts: [
 			{
 				stage: 'n8n_node_preflight',
@@ -156,24 +157,13 @@ export function summarizeReviewResponse(
 	fallbackActionId: string,
 	fallbackRiskScore: number,
 ): IDataObject {
-	const action = (response.action ?? {}) as IDataObject;
-	const decisionPayload = (response.decision ?? {}) as IDataObject;
-	const contracts = (response.contracts ?? {}) as IDataObject;
-	const riskResult = (contracts.risk_result ?? {}) as IDataObject;
-	const actionId = String(action.action_id ?? fallbackActionId);
-	const decision =
-		decisionPayload.decision ??
-		(httpStatus === 403 ? 'block' : action.status === 'pending_approval' ? 'require_approval' : 'allow');
-
+	validateResponse(httpStatus, response);
+	const summary = evaluateAction(baseUrl, response, fallbackActionId, true);
+	const riskResult = asObject(asObject(response.contracts)?.risk_result);
 	return {
-		action_id: actionId,
-		decision,
-		approval_required: decision === 'require_approval',
-		blocked: decision === 'block' || httpStatus === 403,
-		status: action.status ?? (httpStatus === 403 ? 'blocked' : 'running'),
-		risk_score: riskResult.risk_score ?? fallbackRiskScore,
-		policy_reason: decisionPayload.reason ?? response.error ?? '',
-		replay_url: `${baseUrl}/replay/${encodeURIComponent(actionId)}`,
+		...summary,
+		risk_score: riskResult?.risk_score ?? fallbackRiskScore,
+		policy_reason: asObject(response.decision)?.reason ?? '',
 	};
 }
 
@@ -199,7 +189,7 @@ export function buildHttpRequestOptions(
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			'User-Agent': 'n8n-nodes-osuite/0.1.0',
+			'User-Agent': `n8n-nodes-osuite/${version}`,
 			'x-api-key': apiKey,
 		},
 	};

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- Security fix: stop on errors or invalid approvals instead of continuing.
+- Review and Check now return matching `approved` and `may_continue` flags, including for direct policy allows. Record confirms successful updates only.
+- Report the installed package version in requests and runtime sessions.
+
 ## 0.1.3
 
 - Stabilized OSuite API calls for customer n8n environments by using a direct fetch transport.

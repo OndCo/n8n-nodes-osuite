@@ -53,19 +53,24 @@ Typical placement:
 ```text
 AI / workflow planning step
 → OSuite: Review Planned Work
-→ IF approval_required is false
+→ IF may_continue is true
 → Execute business action
 → OSuite: Record Final Outcome
 ```
 
-If OSuite returns `approval_required: true`, route the workflow to a wait, manual approval, or escalation branch before continuing.
+From 0.1.5, continue only when `may_continue` is true. The compatibility field `approved` has the same value. A direct policy allow can pass without a human vote. A false `approval_required` alone does not authorize execution.
+
+When approval is pending, wait for the reviewers in Studio and check the same action again. One vote on a two-person request is still pending. A simulation also sets `approval_required` and needs a live review.
 
 ### Check If Approved
 
 Use this after `Review Planned Work` returns an OSuite `action_id`.
 
+Review and Check stop on expired, cancelled, completed, denied, blocked, failed or unrecognized actions and on unverified approvals. Inspect `stop_reason`, `stop_detail` and the OSuite `code` when present. An HTTP error, a network failure, invalid JSON or a missing action raises a node error. With Continue On Fail, route items with `ok: false` to error handling. They also carry `may_continue: false` and `approved: false`.
+
 The output includes:
 
+- `may_continue`
 - `approved`
 - `denied`
 - `approval_required`
@@ -74,7 +79,7 @@ The output includes:
 
 ### Record Final Outcome
 
-Use this after the governed action finishes.
+Use this after the governed action finishes. Check `outcome_recorded` for confirmation of a successful PATCH.
 
 Record:
 
@@ -98,6 +103,7 @@ Trigger
 → OSuite: Review Planned Work
 → IF blocked: stop and notify owner
 → IF approval_required: wait for approval, then OSuite: Check If Approved
+→ IF may_continue is false: stop
 → Patch CRM
 → Send Slack summary
 → OSuite: Record Final Outcome

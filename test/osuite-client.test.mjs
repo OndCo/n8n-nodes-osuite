@@ -95,11 +95,18 @@ test('summarizeReviewResponse derives approval and replay fields from OSuite res
 			},
 		},
 		202,
-		'act_fallback',
+		'act_123',
 		45,
 	);
 
 	assert.deepEqual(summary, {
+		ok: true,
+		approved: false,
+		may_continue: false,
+		denied: false,
+		stop_reason: 'pending_approval',
+		stop_detail: 'Approval is pending. Check the action in OSuite Studio before continuing.',
+		user_message: 'Approval is pending. Check the action in OSuite Studio before continuing.',
 		action_id: 'act_123',
 		decision: 'require_approval',
 		approval_required: true,
