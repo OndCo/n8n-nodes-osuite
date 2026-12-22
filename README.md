@@ -81,6 +81,8 @@ The output includes:
 
 Use this after the governed action finishes. Check `outcome_recorded` for confirmation of a successful PATCH.
 
+From 0.1.6, it also closes the runtime session that Review Planned Work created and returns `session_closed`. A session ID set in the workflow stays open, because later steps may still use it.
+
 Record:
 
 - final status

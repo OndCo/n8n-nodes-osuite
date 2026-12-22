@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- Record Final Outcome now closes the runtime session that Review Planned Work created. Earlier versions left it active in OSuite. A session ID set in the workflow stays open.
+- Record returns `session_closed`, and `session_error` when closing fails. The recorded outcome is kept.
+
 ## 0.1.5
 
 - Security fix: stop on errors or invalid approvals instead of continuing.

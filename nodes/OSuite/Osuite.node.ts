@@ -89,6 +89,30 @@ function getCredentialsObject(credentials: IDataObject): OSuiteCredentials {
 	};
 }
 
+// Closes only sessions created by Review Planned Work. A session ID set by the workflow may still be in use.
+async function closeGeneratedSession(
+	credentials: OSuiteCredentials,
+	action: IDataObject,
+): Promise<IDataObject> {
+	const sessionId = String(
+		action.runtime_session_id ?? asObject(action.action_envelope)?.runtime_session_id ?? '',
+	);
+
+	if (!/^n8n_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(sessionId)) {
+		return { session_closed: false };
+	}
+
+	try {
+		await requestOSuite(credentials, 'PATCH', `/api/runtime-sessions/${sessionId}`, {
+			status: 'completed',
+			ended_at: new Date().toISOString(),
+		});
+		return { session_closed: true };
+	} catch (error) {
+		return { session_closed: false, session_error: String(failure(error).error) };
+	}
+}
+
 export class Osuite implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'OSuite',
@@ -472,13 +496,15 @@ export class Osuite implements INodeType {
 						`/api/actions/${encodeURIComponent(actionId)}`,
 						payload,
 					);
+					const action = matchingAction(response, actionId);
 
 					returnData.push({
 						json: {
 							action_id: actionId,
 							ok: true,
 							outcome_recorded: true,
-							status: matchingAction(response, actionId).status ?? payload.status,
+							status: action.status ?? payload.status,
+							...(await closeGeneratedSession(credentials, action)),
 							replay_url: `${baseUrl}/replay/${encodeURIComponent(actionId)}`,
 							raw: response,
 						},

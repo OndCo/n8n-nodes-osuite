@@ -323,3 +323,50 @@ test('successful PATCH records the outcome', async (t) => {
 	]);
 	assert.equal(result.outcome_recorded, true);
 });
+
+const generated = 'n8n_00000000-0000-4000-8000-000000000001';
+const completed = { ...action, status: 'completed' };
+
+for (const [name, stored] of [
+	['column', { ...completed, runtime_session_id: generated }],
+	['envelope', { ...completed, action_envelope: { runtime_session_id: generated } }],
+]) {
+	test(`recording an outcome closes the generated session (${name})`, async (t) => {
+		const { requests, result } = await execute(t, record, [
+			[200, { action: stored }],
+			[200, { ok: true }],
+		]);
+		assert.equal(result.session_closed, true);
+		assert.equal(requests[1].method, 'PATCH');
+		assert.ok(requests[1].url.endsWith(`/api/runtime-sessions/${generated}`));
+		assert.equal(JSON.parse(requests[1].body).status, 'completed');
+	});
+}
+
+test('a session ID set by the workflow stays open', async (t) => {
+	for (const id of ['shared-session', 'n8n_nightly', `${generated}/../x`, '']) {
+		const { requests, result } = await execute(t, record, [
+			[200, { action: { ...completed, runtime_session_id: id } }],
+		]);
+		assert.equal(requests.length, 1);
+		assert.equal(result.session_closed, false);
+	}
+});
+
+test('a failed session close keeps the recorded outcome', async (t) => {
+	for (const reply of [
+		[403, {}],
+		[0, {}],
+	]) {
+		const { result } = await execute(
+			t,
+			record,
+			[[200, { action: { ...completed, runtime_session_id: generated } }], reply],
+			false,
+		);
+		assert.equal(result.ok, true);
+		assert.equal(result.outcome_recorded, true);
+		assert.equal(result.session_closed, false);
+		assert.ok(result.session_error);
+	}
+});
