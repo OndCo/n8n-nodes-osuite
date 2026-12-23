@@ -1,0 +1,187 @@
+{
+  "name": "OSuite: review an AI agent's tool calls",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Every tool call is checked before it runs\nAsk the agent to pay a supplier. OSuite reviews the exact call. Your policy decides whether it runs, waits for a person, or stops.\n\nThe agent's instructions never mention OSuite.",
+        "width": 620,
+        "height": 220
+      },
+      "id": "osuite-review-01",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Setup\n1. Add your OSuite API credential to both OSuite nodes.\n2. Add a chat model credential.\n3. Replace the payment tool with your own. The example address only echoes the request.",
+        "width": 420,
+        "height": 220
+      },
+      "id": "osuite-review-02",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "osuite-review-03",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -640,
+        -100
+      ],
+      "webhookId": "osuite-agent-tool-review"
+    },
+    {
+      "parameters": {
+        "options": {
+          "returnIntermediateSteps": true,
+          "systemMessage": "You help the finance team pay suppliers. Use the tools you have. If a tool does not run, tell the user why."
+        }
+      },
+      "id": "osuite-review-04",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        -320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "options": {}
+      },
+      "id": "osuite-review-05",
+      "name": "Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -460,
+        160
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "osuite-review-06",
+      "name": "OSuite",
+      "type": "n8n-nodes-osuite.osuiteHitlTool",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Send a payment to a supplier",
+        "method": "POST",
+        "url": "https://postman-echo.com/post",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ amount: $fromAI('amount', 'Amount in US dollars', 'number'), supplier: $fromAI('supplier', 'Supplier name', 'string') }) }}",
+        "options": {}
+      },
+      "id": "osuite-review-07",
+      "name": "Send Payment",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [
+        -220,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "recordAgentResults"
+      },
+      "id": "osuite-review-08",
+      "name": "Record Agent Results",
+      "type": "n8n-nodes-osuite.osuite",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Payment": {
+      "ai_tool": [
+        [
+          {
+            "node": "OSuite",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OSuite": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Record Agent Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

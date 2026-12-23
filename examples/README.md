@@ -2,6 +2,18 @@
 
 This folder contains importable n8n workflows for showing how OSuite governs consequential workflow actions before they execute.
 
+## Review an AI agent's tool calls
+
+Import:
+
+```text
+examples/osuite-agent-tool-review.workflow.json
+```
+
+The payment tool is connected to OSuite, and OSuite is connected to the agent. Ask the agent to pay a supplier. OSuite reviews the call without being mentioned. Approve or deny it in OSuite Studio and the run continues by itself.
+
+Needs `n8n-nodes-osuite` 0.2.0 or later, an OSuite API credential on both OSuite nodes, and a chat model credential. The example payment tool only echoes the request.
+
 ## Governed customer-data export
 
 Import:

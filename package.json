@@ -1,7 +1,7 @@
 {
 	"name": "n8n-nodes-osuite",
-	"version": "0.1.6",
-	"description": "OSuite governed action checkpoints for n8n workflows and AI agents.",
+	"version": "0.2.0",
+	"description": "Review every AI agent tool call against your OSuite policies before it runs, with human approval when it is needed.",
 	"license": "MIT",
 	"homepage": "https://ond.cc",
 	"keywords": [

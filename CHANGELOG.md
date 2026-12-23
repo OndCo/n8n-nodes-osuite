@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- OSuite can now sit between an AI Agent and its tools, under **Human review** in the agent's tool panel. Every call to a connected tool is reviewed with the exact input before it runs, without any mention of OSuite in the prompt.
+- New operation **Review and Wait** for agent tools and for ordinary workflow steps. Waiting runs are parked and continue when OSuite reports that the request is settled, or by checking when n8n has no public HTTPS address.
+- New operation **Record Agent Results** matches tool results to their reviews automatically.
+- The existing operations are unchanged.
+
 ## 0.1.6
 
 - Record Final Outcome now closes the runtime session that Review Planned Work created. Earlier versions left it active in OSuite. A session ID set in the workflow stays open.

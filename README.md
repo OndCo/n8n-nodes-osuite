@@ -2,13 +2,43 @@
 
 OSuite governed action checkpoints for n8n workflows and AI agents.
 
-This community node lets n8n workflow builders send consequential actions to OSuite before the action runs, check whether an approval-bound action may continue, record the final outcome, and summarize runtime exposure across connected agents.
+Put OSuite between an AI Agent and its tools once. After that, every call to those tools is checked against your OSuite policies before it runs. Low-risk calls go straight through. Calls that need a person wait for one. Nobody has to mention OSuite in a prompt, and the model cannot skip the check.
+
+## Govern an AI Agent's tools
+
+1. Open the **Tools** connector of your **AI Agent** node and choose **OSuite** under **Human review**.
+2. Connect the tools you want governed to the OSuite step instead of to the agent.
+3. Add **OSuite: Record Agent Results** after the agent, and turn on **Return Intermediate Steps** in the agent's options.
+
+That is the whole setup. For each call to a connected tool, OSuite receives the tool name and the exact input the model chose, with secret-looking fields removed.
+
+| Your policy says | What happens |
+| --- | --- |
+| Allow | The tool runs with the reviewed input. |
+| Needs approval | The run waits. After approval the tool runs once, with the reviewed input. |
+| Denied, blocked or expired | The tool does not run. The agent is told why and is asked not to work around it. |
+| OSuite cannot be reached | The tool does not run. |
+
+A waiting run does not keep an n8n worker busy when n8n has a public HTTPS address: OSuite calls n8n back when the request is settled. That call carries no decision. The node always asks OSuite again before it continues, so opening or repeating the link releases nothing. Without a public address the node checks for up to **Wait in This Run** minutes and then does not run the tool.
+
+**Record Agent Results** matches each result to its review by itself. It stores what the tool reported. It does not check the target system.
+
+An importable example is in `examples/osuite-agent-tool-review.workflow.json`.
+
+## Govern a workflow step without an agent
+
+Place **OSuite: Review and Wait** before the step. It has two outputs, **Approved** and **Not Approved**. For runs that may wait a long time, send one item at a time: several waiting items are checked in the same run instead of being parked.
 
 ## Why this exists
 
 n8n is often used as the practical glue between AI agents, business systems, customer data, messaging, and internal operations. Once a workflow can update records, send messages, publish content, call external APIs, or touch production systems, "human in the loop" is not enough by itself.
 
 OSuite gives those steps a governed action layer:
+
+- **Review and Wait** checks an agent's tool call or a workflow step, and waits for a person when your policy asks for one.
+- **Record Agent Results** records what each reviewed tool call reported.
+
+For workflows that need full control, the individual steps are available too:
 
 - **Review Planned Work** creates a pre-execution OSuite action record.
 - **Check If Approved** lets a workflow pause until OSuite approval is granted.
@@ -123,7 +153,7 @@ It demonstrates a customer-data export review, an approval checkpoint, a mock bu
 
 This node sends the action context you configure in n8n to your OSuite workspace endpoint. That may include declared goal, proposed action, systems touched, risk level, decision context, optional tool input summary, final outcome, side effects, and artifact summaries.
 
-Do not include secrets in the **Tool Input JSON** field.
+**Review and Wait** sends the tool name and input. Fields that look like secrets, such as `api_key`, `token` or `password`, are removed first, and the tool still receives them. Do not include secrets in the **Tool Input JSON** field of Review Planned Work.
 
 ## Development
 

@@ -25,6 +25,8 @@ export type ReviewInput = {
 	reversible: boolean;
 	decisionContext: string;
 	toolInputJson: string;
+	/** The exact call that waits for the decision. OSuite rates its effect from this. */
+	toolCall?: { name: string; input: IDataObject };
 	workflowId: string;
 	nodeId: string;
 	policyProfileId: string;
@@ -114,7 +116,7 @@ export function buildReviewPayload(input: ReviewInput): IDataObject {
 		node_id: input.nodeId,
 		proposed_action: input.proposedAction,
 		decision_context: input.decisionContext,
-		tool_input: toolInput,
+		...(input.toolCall ? { tool_call: input.toolCall } : { tool_input: toolInput }),
 	};
 	const payload: IDataObject = {
 		action_id: input.actionId,
